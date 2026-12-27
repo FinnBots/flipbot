@@ -1457,12 +1457,17 @@ function handTo(s, who){
   handTo(s, 3-who);
 }
 /* the game is over: discs counted, empty squares to the winner (championship rule) */
+/* THE SECOND TRY (26 Dec 2026), free play only: one slip on the first two levels used to end the whole run. Once a run it now gives
+   the level back: a lost game is played again. s.easy is set only by a free run. */
+const REDO_MS = 2800;
+function spare(s){ if (!s.easy || s.again || s.level>1) return false; s.again=true; s.redoT=REDO_MS; s.turn=''; return true; }
 function endGame(s, why){
   const you=count(s.B,YOU), bot=count(s.B,BOT), empty=CELLS-you-bot;
   let fy=you, fb=bot;
   if (why==='forfeit'){ fy=0; }
   else if (you>bot) fy+=empty; else if (bot>you) fb+=empty;
   const won = why!=='forfeit' && fy>fb;
+  if (!won && why!=='forfeit' && spare(s)){ say(s, LEVELS[s.level].name+' wins '+fb+' to '+fy+'. Second try: play it again', 4500); return; }
   s.games.push({ level:s.level, you:fy, bot:fb, why, won });
   s.score += fy; s.lastGame = s.games[s.games.length-1];
   if (won){ s.wins++;
@@ -1490,6 +1495,7 @@ function stepGame(s, dtMs){
   if (s.phase!=='play') return ev;
   s.timeMs += dtMs;
   if (s.msgT>0) s.msgT -= dtMs;
+  if (s.redoT>0){ s.redoT -= dtMs; if (s.redoT<=0) newGame(s); return ev; }
   if (s.beat==='clear'){ s.beatT-=dtMs; if (s.beatT<=0){ nextGame(s); ev.round=true; } return ev; }
   if (s.turn==='you'){
     s.moveLeft -= dtMs;
@@ -1524,7 +1530,8 @@ if(!HEADLESS){
   const SS=2; cv.width=RUN.w*SS; cv.height=RUN.h*SS; ctx.setTransform(SS,0,0,SS,0,0);
   const reduce=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   /* EVERY fresh run is dealt from today's seed (the seed layer is in <head>) */
-  function freshRun(){ try{ if(window.FB_SEED) window.FB_SEED.reseed(); }catch(e){} return newRun(); }
+  /* a free run is marked easy (26 Dec 2026): only it gets the kinder start. A paid run, and a restart in the middle of one, never does */
+  function freshRun(paid){ try{ if(window.FB_SEED) window.FB_SEED.reseed(); }catch(e){} const r=newRun(); if(!paid && !document.body.classList.contains('mode-paid')) r.easy=true; return r; }
   let s=freshRun(), active=true, prevPhase='play';
   const ui = { cursor:null, hints:true, hover:-1 };
 
@@ -1699,8 +1706,8 @@ if(!HEADLESS){
     const b=document.getElementById(id); if (b) b.addEventListener('click', ()=>act(name)); }
 
   // ---- engine contract (Paid layer arms/observes a run) ----
-  function startRun(){ s=freshRun(); resetUi(); active=true; prevPhase='play'; rulesO.classList.remove('show'); overO.classList.remove('show'); paidO.classList.remove('show'); }
-  function idleForPaid(){ s=freshRun(); resetUi(); active=false; }
+  function startRun(){ s=freshRun(true); resetUi(); active=true; prevPhase='play'; rulesO.classList.remove('show'); overO.classList.remove('show'); paidO.classList.remove('show'); }
+  function idleForPaid(){ s=freshRun(true); resetUi(); active=false; }
   function resumeFree(){ s=freshRun(); resetUi(); active=true; prevPhase='play'; overO.classList.remove('show'); }
   window.FLIPBOTEngine = { start:startRun, idle:idleForPaid, resumeFree:resumeFree, state:()=>s };
   function endRun(){ active=false; syncHUD();
